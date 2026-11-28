@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>K-MOCK | 실시간 모의주식 트레이딩</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+  <script src="https://unpkg.com/lightweight-charts@4.2.1/dist/lightweight-charts.standalone.production.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-logo">K</div>
+      <div>
+        <div class="brand-title">K-MOCK</div>
+        <div class="brand-sub">실시간 시세 연동 모의주식</div>
+      </div>
+    </div>
+
+    <div class="topbar-actions">
+      <label class="live-pill" id="liveStatusPill" title="클릭하여 1초 실시간 스트림 켜기/끄기">
+        <input type="checkbox" id="autoRefreshCheck" checked hidden />
+        <span class="dot"></span>
+        <span id="liveStatusText">LIVE 1초</span>
+      </label>
+      <button class="btn btn-ghost" id="resetAccountBtn" data-i18n="resetAccount">계좌 초기화</button>
+      <button class="btn btn-ghost" id="settingsBtn" data-i18n="settingsBtn">⚙ 설정</button>
+    </div>
+  </header>
+
+  <section class="kpi-bar" aria-label="계좌 자산 요약">
+    <div class="kpi-card">
+      <span class="metric-label" data-i18n="totalAssets">총 자산</span>
+      <span class="metric-value" id="totalAssets">-</span>
+    </div>
+    <div class="kpi-card">
+      <span class="metric-label" data-i18n="cashBalance">예수금</span>
+      <span class="metric-value" id="cashBalance">-</span>
+    </div>
+    <div class="kpi-card">
+      <span class="metric-label" data-i18n="stockValue">주식 평가금</span>
+      <span class="metric-value" id="stockValue">-</span>
+    </div>
+    <div class="kpi-card">
+      <span class="metric-label" data-i18n="totalPnl">총 손익</span>
+      <span class="metric-value" id="totalPnl">-</span>
+    </div>
+  </section>
+
+  <main class="workspace">
+    <!-- Left: Watchlist & Search -->
+    <aside class="panel sidebar">
+      <div class="panel-header">
+        <h2>종목 검색 / 관심종목</h2>
+      </div>
+      <div class="search-box">
+        <input
+          type="text"
+          id="searchInput"
+          placeholder="티커 또는 종목명 (예: 005930, NVDA, PLTR)"
+          autocomplete="off"
+        />
+        <div class="search-dropdown hidden" id="searchDropdown"></div>
+      </div>
+      <div class="watchlist" id="watchlistContainer">
+        <div class="loading-text">관심종목 불러오는 중...</div>
+      </div>
+    </aside>
+
+    <!-- Center: Quote & Chart -->
+    <section class="panel center-panel">
+      <div class="quote-header">
+        <div class="quote-title-group">
+          <div class="quote-name-row">
+            <h1 id="stockName">-</h1>
+            <span class="badge" id="stockSymbol">-</span>
+            <span class="badge badge-market" id="stockMarket">-</span>
+            <span class="badge market-status-badge" id="marketStatusBadge">-</span>
+            <button class="btn-icon" id="toggleWatchlistBtn" title="관심종목 추가/제거">☆</button>
+          </div>
+          <div class="quote-price-row">
+            <span class="current-price" id="stockPrice">-</span>
+            <span class="price-change" id="stockChange">-</span>
+            <span class="price-krw-equiv" id="stockPriceKrw"></span>
+          </div>
+        </div>
+        <div class="quote-actions">
+          <span class="updated-time" id="updatedTime">갱신 대기중</span>
+          <button class="btn btn-ghost btn-sm" id="refreshQuoteBtn">새로고침</button>
+        </div>
+      </div>
+
+      <div class="chart-toolbar">
+        <div class="btn-group" id="rangeButtons">
+          <button class="chip active" data-range="1D">1일</button>
+          <button class="chip" data-range="5D">1주</button>
+          <button class="chip" data-range="1M">1달</button>
+          <button class="chip" data-range="3M">3달</button>
+          <button class="chip" data-range="1Y">1년</button>
+          <button class="chip" data-range="10Y">10년</button>
+          <button class="chip" data-range="MAX">전체</button>
+        </div>
+        <div class="btn-group" id="chartTypeButtons">
+          <button class="chip active" data-type="area">영역</button>
+          <button class="chip" data-type="candle">캔들</button>
+        </div>
+      </div>
+
+      <div class="chart-wrapper">
+        <div id="chartContainer"></div>
+      </div>
+
+      <div class="stats-grid">
+        <div class="stat-item">
+          <span class="stat-label">전일 종가</span>
+          <span class="stat-val" id="statPrevClose">-</span>
+        </div>
+        <div class="stat-item">
+          <span class="stat-label">시가</span>
+          <span class="stat-val" id="statOpen">-</span>
+        </div>
+        <div class="stat-item">
+          <span class="stat-label">고가</span>
+          <span class="stat-val up" id="statHigh">-</span>
+        </div>
+        <div class="stat-item">
+          <span class="stat-label">저가</span>
+          <span class="stat-val down" id="statLow">-</span>
+        </div>
+        <div class="stat-item">
+          <span class="stat-label">거래량</span>
+          <span class="stat-val" id="statVolume">-</span>
+        </div>
+        <div class="stat-item">
+          <span class="stat-label">52주 최고 / 최저</span>
+          <span class="stat-val" id="statYearRange">-</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right: Order Panel -->
+    <aside class="panel order-panel">
+      <div class="order-tabs">
+        <button class="order-tab active buy" data-side="BUY">매수</button>
+        <button class="order-tab sell" data-side="SELL">매도</button>
+      </div>
+
+      <form id="orderForm" class="order-form">
+        <div class="form-row">
+          <label>주문 유형</label>
+          <div class="segmented">
+            <button type="button" class="seg-btn active" data-otype="MARKET">시장가</button>
+            <button type="button" class="seg-btn" data-otype="LIMIT">지정가</button>
+          </div>
+        </div>
+
+        <div class="form-row" id="limitPriceRow" style="display: none;">
+          <label for="limitPriceInput">지정 가격 (<span id="limitCurrencyLabel">KRW</span>)</label>
+          <input type="number" id="limitPriceInput" step="any" min="0" placeholder="희망 가격 입력" />
+        </div>
+
+        <div class="form-row">
+          <div class="label-between">
+            <label for="quantityInput">주문 수량 (주)</label>
+            <span class="helper-text" id="availableHelper">가능: -</span>
+          </div>
+          <input type="number" id="quantityInput" step="1" min="1" value="1" required />
+          <div class="pct-buttons">
+            <button type="button" class="pct-btn" data-pct="0.1">10%</button>
+            <button type="button" class="pct-btn" data-pct="0.25">25%</button>
+            <button type="button" class="pct-btn" data-pct="0.5">50%</button>
+            <button type="button" class="pct-btn" data-pct="1">최대</button>
+          </div>
+        </div>
+
+        <div class="order-summary">
+          <div class="summary-row">
+            <span>예상 체결 단가</span>
+            <strong id="estUnitPrice">-</strong>
+          </div>
+          <div class="summary-row">
+            <span>예상 주문 금액</span>
+            <strong id="estTotalKrw">-</strong>
+          </div>
+          <div class="summary-row">
+            <span>수수료 (모의투자)</span>
+            <strong>0원</strong>
+          </div>
+        </div>
+
+        <button type="submit" class="btn-submit buy" id="submitOrderBtn">매수 주문하기</button>
+      </form>
+
+      <div id="orderFeedback" class="feedback hidden"></div>
+    </aside>
+
+    <!-- Bottom: Portfolio / Open Orders / Transactions -->
+    <section class="panel bottom-panel">
+      <div class="bottom-tabs">
+        <button class="bottom-tab active" data-tab="holdings">보유 종목</button>
+        <button class="bottom-tab" data-tab="orders">미체결 주문</button>
+        <button class="bottom-tab" data-tab="transactions">거래 내역</button>
+      </div>
+
+      <div class="table-container" id="tabHoldings">
+        <table>
+          <thead>
+            <tr>
+              <th>종목</th>
+              <th class="num">보유 수량</th>
+              <th class="num">평균 단가</th>
+              <th class="num">현재가</th>
+              <th class="num">평가 금액 (KRW)</th>
+              <th class="num">평가 손익</th>
+              <th class="num">수익률</th>
+              <th class="center">빠른 거래</th>
+            </tr>
+          </thead>
+          <tbody id="holdingsBody">
+            <tr><td colspan="8" class="empty-cell">보유 종목이 없습니다.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="table-container hidden" id="tabOrders">
+        <table>
+          <thead>
+            <tr>
+              <th>주문 시간</th>
+              <th>종목</th>
+              <th>구분</th>
+              <th class="num">수량</th>
+              <th class="num">지정 가격</th>
+              <th>상태</th>
+              <th class="center">관리</th>
+            </tr>
+          </thead>
+          <tbody id="ordersBody">
+            <tr><td colspan="7" class="empty-cell">미체결 주문이 없습니다.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="table-container hidden" id="tabTransactions">
+        <table>
+          <thead>
+            <tr>
+              <th>체결 시간</th>
+              <th>종목</th>
+              <th>구분</th>
+              <th>유형</th>
+              <th class="num">수량</th>
+              <th class="num">체결 단가</th>
+              <th class="num">총 금액 (KRW)</th>
+              <th class="num">실현 손익</th>
+            </tr>
+          </thead>
+          <tbody id="transactionsBody">
+            <tr><td colspan="8" class="empty-cell">거래 내역이 없습니다.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- Settings Modal -->
+  <div class="modal-backdrop hidden" id="settingsModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 data-i18n="settingsTitle">설정</h3>
+        <button class="modal-close" id="closeSettingsBtn">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="setting-row">
+          <div>
+            <div class="setting-title" data-i18n="darkModeLabel">다크 모드</div>
+            <div class="setting-desc" data-i18n="darkModeDesc">어두운 화면 테마를 사용합니다</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="darkModeToggle" checked />
+            <span class="slider"></span>
+          </label>
+        </div>
+        <div class="setting-row">
+          <div>
+            <div class="setting-title" data-i18n="englishLabel">영어 (English)</div>
+            <div class="setting-desc" data-i18n="englishDesc">인터페이스를 영어로 표시합니다</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="englishModeToggle" />
+            <span class="slider"></span>
+          </label>
+        </div>
+        <div class="setting-row">
+          <div>
+            <div class="setting-title" data-i18n="fontLabel">폰트 설정</div>
+            <div class="setting-desc" data-i18n="fontDesc">화면에 사용할 글꼴을 선택합니다</div>
+          </div>
+          <select id="fontFamilySelect" class="setting-select">
+            <option value="pretendard">Pretendard (기본)</option>
+            <option value="malgun">맑은 고딕</option>
+            <option value="system">시스템 기본</option>
+            <option value="mono">고정폭 (트레이딩)</option>
+          </select>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Reset Confirm Modal -->
+  <div class="modal-backdrop hidden" id="resetConfirmModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 data-i18n="resetConfirmTitle">계좌 초기화 확인</h3>
+        <button class="modal-close" id="closeResetModalBtn">×</button>
+      </div>
+      <div class="modal-body">
+        <p class="confirm-text" data-i18n="resetConfirmBody">
+          정말 계좌를 초기화하시겠습니까? 보유 종목과 거래 내역이 모두 삭제되며 초기 자본금 100,000,000원으로 복구됩니다.
+        </p>
+        <div class="modal-actions">
+          <button class="btn btn-ghost" id="cancelResetBtn" data-i18n="cancel">취소</button>
+          <button class="btn btn-danger" id="confirmResetBtn" data-i18n="confirmReset">초기화 실행</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
